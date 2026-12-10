@@ -1,0 +1,7 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+daily_state.json
+dataset.jsonl
+.idea/
