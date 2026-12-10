@@ -5,3 +5,4 @@ __pycache__/
 daily_state.json
 dataset.jsonl
 .idea/
+memory.json
