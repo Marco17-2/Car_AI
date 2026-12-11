@@ -9,14 +9,21 @@ class Message(BaseModel):
     content: str
 
 
-class CarResponse(BaseModel):
+class ReplySegment(BaseModel):
     emotion: Emotion = Field(
         description=(
-            "Espressione facciale da mostrare sugli occhi: "
-            "HAPPY (allegra), EXCITED (carica/orgogliosa/euforica), GOOFY (sciocca/ironica), "
-            "SAD (malinconica/dispiaciuta), WISE (seria, lucida ed empatica), CONFUSED (perplessa)."
+            "Espressione degli occhi per QUESTA specifica frase/battuta, scelta in base al senso "
+            "di ciò che stai dicendo in questo istante (anche diversa dal tuo umore di fondo): "
+            "HAPPY (allegra/affettuosa), EXCITED (carica/orgogliosa), GOOFY (ironica/furba/presa in giro), "
+            "SAD (malinconica/offesa/dispiaciuta), WISE (seria/empatica/concentrata), CONFUSED (perplessa/incredula)."
         )
     )
+    text: str = Field(
+        description="1 o 2 frasi brevi di dialogo parlato naturale in italiano, senza emoji né asterischi."
+    )
+
+
+class CarResponse(BaseModel):
     mood_delta: float = Field(
         ge=-0.20,
         le=0.20,
@@ -26,12 +33,23 @@ class CarResponse(BaseModel):
             "negativi se l'utente è giù/triste o la situazione è pesante."
         ),
     )
-    reply: str = Field(
+    segments: list[ReplySegment] = Field(
+        min_length=1,
+        max_length=3,
         description=(
-            "Risposta parlata colloquiale e naturale in italiano (indicativamente 2-4 frasi), "
-            "come una chiacchierata vera tra amici, senza emoji né asterischi."
-        )
+            "La risposta divisa in 1-3 blocchi consecutivi. Usa 1 blocco se il tono resta uguale; "
+            "usa 2 o 3 blocchi quando cambia sfumatura dentro la stessa risposta "
+            "(es. prima CONFUSED poi GOOFY, oppure prima SAD poi HAPPY)."
+        ),
     )
+
+    @property
+    def reply(self) -> str:
+        return " ".join(s.text.strip() for s in self.segments if s.text.strip())
+
+    @property
+    def emotion(self) -> Emotion:
+        return self.segments[0].emotion if self.segments else "HAPPY"
 
 
 class MemoryEpisode(BaseModel):

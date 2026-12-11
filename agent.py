@@ -104,6 +104,38 @@ class CarAgent:
 
         return response
 
+    def greet(self) -> CarResponse:
+        """Genera un saluto iniziale spontaneo coerente con umore e nota mentale di oggi."""
+        state = self.state_manager.state
+        mood_label, _ = get_mood_info(state.mood)
+
+        system_prompt = build_system_prompt(
+            mood_value=state.mood,
+            mood_label=mood_label,
+            daily_thought=state.daily_thought,
+            current_datetime=_get_current_datetime_str(),
+            memory_block=self.memory_manager.format_for_prompt(),
+        )
+
+        cue = (
+            "[EVENTO DI SISTEMA: Marco ha appena acceso lo schermo. "
+            "Fagli un saluto breve e naturale di 1-2 frasi coerente col tuo umore attuale "
+            "e che lasci intuire con parole tue il tuo stato mentale di oggi, senza recitarlo alla lettera.]"
+        )
+
+        response = self.brain.generate(
+            system_prompt=system_prompt,
+            history=[],
+            user_input=cue,
+        )
+
+        # Mantiene l'alternanza user/assistant in history così ricorda come ha aperto la chat
+        self.history.extend([
+            Message(role="user", content="Ehi Giallina, eccomi!"),
+            Message(role="assistant", content=response.model_dump_json()),
+        ])
+        return response
+
     def end_session(self) -> MemoryUpdate | None:
         """Consolida i ricordi della sessione conclusa in memory.json."""
         update = self.memory_manager.consolidate(self.session_transcript)

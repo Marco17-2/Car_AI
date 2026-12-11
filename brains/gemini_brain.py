@@ -5,7 +5,7 @@ from google import genai
 from google.genai import types
 
 from brains.base import BaseBrain
-from schemas import CarResponse, MemoryUpdate, Message
+from schemas import CarResponse, MemoryUpdate, Message, ReplySegment
 
 RETRYABLE_MARKERS = ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "overloaded")
 
@@ -87,9 +87,13 @@ class GeminiBrain(BaseBrain):
             )
         except Exception:
             return CarResponse(
-                emotion="CONFUSED",
                 mood_delta=0.0,
-                reply=random.choice(FALLBACK_REPLIES),
+                segments=[
+                    ReplySegment(
+                        emotion="CONFUSED",
+                        text=random.choice(FALLBACK_REPLIES),
+                    )
+                ],
             )
 
         if response.parsed is not None:

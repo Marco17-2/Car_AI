@@ -56,7 +56,7 @@ class MemoryManager:
         return "\n\n".join(sections)
 
     def _format_transcript(self, messages: list[Message]) -> str:
-        """Converte la cronologia in dialogo leggibile, estraendo il testo reply dal JSON."""
+        """Converte la cronologia in dialogo leggibile, estraendo il testo dal JSON."""
         lines = []
         for msg in messages:
             if msg.role == "user":
@@ -65,8 +65,15 @@ class MemoryManager:
                 text = msg.content
                 try:
                     data = json.loads(msg.content)
-                    if isinstance(data, dict) and "reply" in data:
-                        text = data["reply"]
+                    if isinstance(data, dict):
+                        if "segments" in data and isinstance(data["segments"], list):
+                            text = " ".join(
+                                s.get("text", "").strip()
+                                for s in data["segments"]
+                                if isinstance(s, dict) and s.get("text")
+                            )
+                        elif "reply" in data:
+                            text = data["reply"]
                 except Exception:
                     pass
                 lines.append(f"{CAR_NAME}: {text}")

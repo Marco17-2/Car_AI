@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Giallina</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      color: #f4f4f5;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    #top-bar {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    #status-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 214, 0, 0.25);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      color: #e4e4e7;
+      backdrop-filter: blur(6px);
+    }
+
+    #status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ffd600;
+      box-shadow: 0 0 8px #ffd600;
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+
+    #status-dot.listening { background: #4ade80; box-shadow: 0 0 12px #4ade80; }
+    #status-dot.thinking { background: #e2e8f0; box-shadow: 0 0 12px #e2e8f0; }
+    #status-dot.error { background: #ef4444; box-shadow: 0 0 12px #ef4444; }
+
+    .controls {
+      pointer-events: auto;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .btn {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #d4d4d8;
+      padding: 6px 11px;
+      border-radius: 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn:hover { background: rgba(255, 255, 255, 0.14); }
+    .btn.active {
+      background: rgba(255, 214, 0, 0.2);
+      border-color: #ffd600;
+      color: #ffd600;
+    }
+
+    #eyes-container {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    canvas#eyes {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #bottom-area {
+      position: relative;
+      z-index: 10;
+      padding: 10px 18px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    #subtitle {
+      max-width: 720px;
+      text-align: center;
+      font-size: 15px;
+      line-height: 1.4;
+      color: rgba(255, 255, 255, 0.85);
+      min-height: 22px;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+      transition: opacity 0.3s;
+    }
+
+    #preview-bar {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    #preview-bar.hidden { display: none; }
+
+    .emo-chip {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #a1a1aa;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .emo-chip:hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+    }
+
+    .emo-chip.active {
+      border-color: rgba(255, 255, 255, 0.6);
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    #input-bar {
+      pointer-events: auto;
+      display: flex;
+      width: 100%;
+      max-width: 560px;
+      gap: 8px;
+      background: rgba(24, 24, 27, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 6px;
+      backdrop-filter: blur(8px);
+    }
+
+    #input-bar.hidden { display: none; }
+
+    #text-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #ffffff;
+      font-size: 14px;
+      padding: 6px 10px;
+    }
+
+    #send-btn, #mic-btn {
+      background: #ffd600;
+      color: #000;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    #mic-btn {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+    }
+
+    #mic-btn.listening {
+      background: #4ade80;
+      color: #000;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="top-bar">
+      <div id="status-pill">
+        <span id="status-dot"></span>
+        <span id="status-text">Avvio Giallina...</span>
+      </div>
+      <div class="controls">
+        <button class="btn" id="btn-handsfree" title="Riascolta automaticamente dopo che Giallina ha parlato">Auto-ascolto: OFF</button>
+        <button class="btn" id="btn-drive" title="Nascondi controlli e tastiera per la guida">Guida</button>
+        <button class="btn" id="btn-newday">Nuovo giorno</button>
+        <button class="btn" id="btn-memory">Salva memoria</button>
+        <button class="btn" id="btn-full">⛶</button>
+      </div>
+    </div>
+
+    <div id="eyes-container" title="Tocca gli occhi per parlare con Giallina">
+      <canvas id="eyes"></canvas>
+    </div>
+
+    <div id="bottom-area">
+      <div id="subtitle"></div>
+
+      <div id="preview-bar">
+        <button class="emo-chip" data-emo="HAPPY">HAPPY</button>
+        <button class="emo-chip" data-emo="EXCITED">EXCITED</button>
+        <button class="emo-chip" data-emo="GOOFY">GOOFY</button>
+        <button class="emo-chip" data-emo="SAD">SAD</button>
+        <button class="emo-chip" data-emo="WISE">WISE</button>
+        <button class="emo-chip" data-emo="CONFUSED">CONFUSED</button>
+        <button class="emo-chip" data-emo="LISTENING">ASCOLTO</button>
+        <button class="emo-chip" data-emo="THINKING">PENSA</button>
+      </div>
+
+      <form id="input-bar" autocomplete="off">
+        <button type="button" id="mic-btn">🎤</button>
+        <input id="text-input" type="text" placeholder="Parla con Giallina..." />
+        <button type="submit" id="send-btn">Invia</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("eyes");
+    const ctx = canvas.getContext("2d");
+
+    const statusDot = document.getElementById("status-dot");
+    const statusText = document.getElementById("status-text");
+    const subtitleEl = document.getElementById("subtitle");
+    const previewBar = document.getElementById("preview-bar");
+    const emoChips = document.querySelectorAll(".emo-chip");
+    const inputBar = document.getElementById("input-bar");
+    const textInput = document.getElementById("text-input");
+    const micBtn = document.getElementById("mic-btn");
+    const btnHandsfree = document.getElementById("btn-handsfree");
+    const btnDrive = document.getElementById("btn-drive");
+    const btnNewDay = document.getElementById("btn-newday");
+    const btnMemory = document.getElementById("btn-memory");
+    const btnFull = document.getElementById("btn-full");
+
+    // --- STATO APPLICAZIONE ---
+    let idleEmotion = "HAPPY";
+    let currentEmotion = "HAPPY";
+    let previewOverride = null;
+    let isListening = false;
+    let isThinking = false;
+    let isSpeaking = false;
+    let hasGreeted = false;
+    let handsfreeMode = false;
+    let activeTimeline = [];
+    let resetEmotionTimer = null;
+
+    // --- AUDIO + ANALIZZATORE REALE (Web Audio API per respiro sincronizzato alla voce) ---
+    const audioEl = new Audio();
+    let audioCtx = null;
+    let analyser = null;
+    let freqData = null;
+    let smoothVoiceLevel = 0;
+
+    function ensureAudioAnalyser() {
+      if (analyser) return;
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        audioCtx = new AudioContextClass();
+        const source = audioCtx.createMediaElementSource(audioEl);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 128;
+        analyser.smoothingTimeConstant = 0.82;
+        source.connect(analyser);
+        analyser.connect(audioCtx.destination);
+        freqData = new Uint8Array(analyser.frequencyBinCount);
+      } catch (e) {
+        analyser = null;
+      }
+    }
+
+    function getVoiceLevel() {
+      if (!isSpeaking || !analyser || !freqData) return 0;
+      analyser.getByteFrequencyData(freqData);
+      let sum = 0;
+      const bins = Math.min(24, freqData.length);
+      for (let i = 0; i < bins; i++) sum += freqData[i];
+      return Math.min(1, (sum / (bins * 255)) * 2.1);
+    }
+
+    // --- COLORI RGB ---
+    const EMOTION_COLORS = {
+      HAPPY:     [255, 214, 0],    // Giallo Panda
+      EXCITED:   [255, 240, 51],   // Giallo elettrico
+      GOOFY:     [251, 146, 60],   // Arancione acceso
+      SAD:       [96, 165, 250],   // Azzurrino
+      WISE:      [0, 229, 255],    // Ciano OLED
+      CONFUSED:  [244, 114, 182],  // Rosa neon
+      LISTENING: [74, 222, 128],   // Verde neon
+      THINKING:  [226, 232, 240],  // Bianco ghiaccio
+    };
+
+    // --- STATO ANIMAZIONE FLUIDA & SGUARDI AUTONOMI ---
+    const animState = {
+      r: 255, g: 214, b: 0,
+      gazeX: 0, gazeY: 0,
+      targetGazeX: 0, targetGazeY: 0,
+      blink: 0,
+      prevMode: "HAPPY",
+      activeMode: "HAPPY",
+      transition: 1, // 0 -> 1 crossfade morbido tra forme
+    };
+
+    // Coda di sguardi coreografati (destra, sinistra, centro, curioso)
+    let gazeQueue = [];
+    let nextGazeStepAt = performance.now() + 2400;
+
+    let nextBlinkAt = performance.now() + 2800;
+    let blinkPhase = 0; // 0 idle, 1 closing, 2 opening
+    let pendingDoubleBlink = false;
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function smoothstep(t) {
+      const c = Math.max(0, Math.min(1, t));
+      return c * c * (3 - 2 * c);
+    }
+
+    function scheduleIdleChoreography(mode) {
+      const roll = Math.random();
+      if (mode === "SAD") {
+        // Sguardo lento in basso, ogni tanto piccola occhiata di lato
+        if (roll < 0.5) {
+          gazeQueue.push({ x: -34, y: 26, hold: 2000 }, { x: 0, y: 20, hold: 2600 });
+        } else {
+          gazeQueue.push({ x: 34, y: 26, hold: 2000 }, { x: 0, y: 20, hold: 2600 });
+        }
+        return;
+      }
+
+      if (roll < 0.34) {
+        // Guardata curiosa sinistra -> destra -> centro
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        gazeQueue.push(
+          { x: 72 * dir, y: -6, hold: 1150 },
+          { x: -72 * dir, y: -4, hold: 1250 },
+          { x: 0, y: 0, hold: 2800 + Math.random() * 1800 }
+        );
+      } else if (roll < 0.62) {
+        // Occhiata decisa da un lato e ritorno morbido
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        gazeQueue.push(
+          { x: 64 * dir, y: (Math.random() - 0.5) * 18, hold: 1500 + Math.random() * 900 },
+          { x: 0, y: 0, hold: 2600 + Math.random() * 2000 }
+        );
+      } else if (roll < 0.80) {
+        // Sguardo in alto come se stesse pensando a qualcosa
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        gazeQueue.push(
+          { x: 38 * dir, y: -26, hold: 1400 },
+          { x: 0, y: 0, hold: 2800 }
+        );
+      } else {
+        // Resta centrata a guardarti con micro-movimento naturale
+        gazeQueue.push({ x: (Math.random() - 0.5) * 16, y: (Math.random() - 0.5) * 10, hold: 2400 });
+      }
+    }
+
+    function drawRoundedPoly(points, radii) {
+      const n = points.length;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const prev = points[(i - 1 + n) % n];
+        const curr = points[i];
+        const next = points[(i + 1) % n];
+        if (i === 0) {
+          ctx.moveTo((prev[0] + curr[0]) / 2, (prev[1] + curr[1]) / 2);
+        }
+        ctx.arcTo(curr[0], curr[1], next[0], next[1], radii[i]);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawEyeShape(mode, isLeft, w, h, now, color, voiceGlow) {
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 16 + voiceGlow * 20;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      const hw = w / 2;
+      const hh = h / 2;
+
+      if (mode === "HAPPY") {
+        // "U" inversa spessa gialla (∩ ∩)
+        ctx.lineWidth = Math.max(10, w * 0.21);
+        const rx = hw * 0.78;
+        const ry = hh * 0.74;
+        ctx.beginPath();
+        ctx.moveTo(-rx, ry * 0.62);
+        ctx.bezierCurveTo(-rx, -ry * 1.12, rx, -ry * 1.12, rx, ry * 0.62);
+        ctx.stroke();
+        return;
+      }
+
+      if (mode === "SAD") {
+        // "U" azzurrina spessa (∪ ∪) morbida e leggermente inclinata
+        ctx.rotate(isLeft ? -0.14 : 0.14);
+        ctx.lineWidth = Math.max(10, w * 0.20);
+        const rx = hw * 0.76;
+        const ry = hh * 0.70;
+        ctx.beginPath();
+        ctx.moveTo(-rx, -ry * 0.52);
+        ctx.bezierCurveTo(-rx, ry * 1.12, rx, ry * 1.12, rx, -ry * 0.52);
+        ctx.stroke();
+        return;
+      }
+
+      if (mode === "CONFUSED") {
+        // Spirali rosa a rotazione fluida e ipnotica (@ @)
+        const dir = isLeft ? 1 : -1;
+        ctx.rotate(now * 0.0026 * dir);
+        ctx.lineWidth = Math.max(7, w * 0.115);
+        const maxR = Math.min(hw, hh) * 1.04;
+        const turns = 2.65 * Math.PI * 2;
+        ctx.beginPath();
+        for (let a = 0; a <= turns; a += 0.14) {
+          const r = (a / turns) * maxR;
+          const x = r * Math.cos(a * dir);
+          const y = r * Math.sin(a * dir);
+          if (a === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        return;
+      }
+
+      if (mode === "EXCITED") {
+        // Archi "^ ^" morbidi e luminosi, zero saltelli
+        ctx.lineWidth = Math.max(11, w * 0.22);
+        const rx = hw * 0.80;
+        const ry = hh * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(-rx, ry * 0.55);
+        ctx.quadraticCurveTo(0, -ry * 1.15, rx, ry * 0.55);
+        ctx.stroke();
+        return;
+      }
+
+      if (mode === "WISE") {
+        // Blocchi larghi e vicini stile display OLED (bordo inferiore inclinato)
+        ctx.save();
+        if (!isLeft) ctx.scale(-1, 1);
+        const pts = [
+          [-hw, -hh * 0.92],
+          [hw,  -hh * 0.92],
+          [hw,   hh * 0.92],
+          [-hw,  hh * 0.52],
+        ];
+        const radii = [hh * 0.85, hh * 0.45, 7, 7];
+        drawRoundedPoly(pts, radii);
+        ctx.restore();
+        return;
+      }
+
+      if (mode === "GOOFY") {
+        // Occhio sinistro aperto, destro strizzato e furbo
+        if (isLeft) {
+          const bw = w * 1.02;
+          const bh = h * 1.10;
+          ctx.beginPath();
+          ctx.roundRect(-bw / 2, -bh / 2, bw, bh, Math.min(bw, bh) * 0.35);
+          ctx.fill();
+        } else {
+          ctx.rotate(0.12);
+          const bw = w * 0.94;
+          const bh = h * 0.42;
+          ctx.beginPath();
+          ctx.roundRect(-bw / 2, -bh / 2, bw, bh, bh * 0.48);
+          ctx.fill();
+        }
+        return;
+      }
+
+      if (mode === "LISTENING") {
+        // Blocchi aperti con respiro lento e fluido
+        const breath = 1 + Math.sin(now / 650) * 0.028;
+        const bw = w * breath;
+        const bh = h * 1.12 * breath;
+        ctx.beginPath();
+        ctx.roundRect(-bw / 2, -bh / 2, bw, bh, Math.min(bw, bh) * 0.36);
+        ctx.fill();
+        return;
+      }
+
+      if (mode === "THINKING") {
+        // Fessure orizzontali sottili e pulite
+        const bw = w * 0.95;
+        const bh = h * 0.24;
+        ctx.beginPath();
+        ctx.roundRect(-bw / 2, -bh / 2, bw, bh, bh / 2);
+        ctx.fill();
+        return;
+      }
+    }
+
+    function getTargetMode() {
+      if (previewOverride) return previewOverride;
+      if (isListening) return "LISTENING";
+      if (isThinking) return "THINKING";
+      return currentEmotion;
+    }
+
+    function updateTimelineEmotion() {
+      if (!isSpeaking || !activeTimeline.length || !audioEl.duration || isNaN(audioEl.duration)) return;
+      const progress = audioEl.currentTime / audioEl.duration;
+      let chosen = activeTimeline[0].emotion;
+      for (const cue of activeTimeline) {
+        if (progress >= cue.at) chosen = cue.emotion;
+      }
+      if (chosen !== currentEmotion) {
+        currentEmotion = chosen;
+      }
+    }
+
+    function renderEyePair(mode, alpha, centerX, centerY, offsetX, baseW, baseH, lookNorm, blinkScaleY, voiceScale, now, color, voiceGlow) {
+      if (alpha <= 0.01) return;
+
+      // Leggera prospettiva 3D quando guarda a destra o sinistra
+      const leftScaleX = 1 + lookNorm * 0.055;
+      const rightScaleX = 1 - lookNorm * 0.055;
+      const leftScaleY = (1 + lookNorm * 0.025) * blinkScaleY * voiceScale;
+      const rightScaleY = (1 - lookNorm * 0.025) * blinkScaleY * voiceScale;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Sinistro
+      ctx.save();
+      ctx.translate(centerX - offsetX, centerY);
+      ctx.scale(leftScaleX, leftScaleY);
+      drawEyeShape(mode, true, baseW, baseH, now, color, voiceGlow);
+      ctx.restore();
+
+      // Destro
+      ctx.save();
+      ctx.translate(centerX + offsetX, centerY);
+      ctx.scale(rightScaleX, rightScaleY);
+      drawEyeShape(mode, false, baseW, baseH, now, color, voiceGlow);
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    let lastFrameTime = performance.now();
+
+    function animate(now) {
+      const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      ctx.clearRect(0, 0, W, H);
+
+      updateTimelineEmotion();
+      const targetMode = getTargetMode();
+
+      // Avvia crossfade fluido al cambio di espressione
+      if (targetMode !== animState.activeMode) {
+        animState.prevMode = animState.activeMode;
+        animState.activeMode = targetMode;
+        animState.transition = 0;
+      }
+      if (animState.transition < 1) {
+        animState.transition = Math.min(1, animState.transition + dt * 3.8); // ~260ms
+      }
+
+      // Colore interpolato in modo frame-rate independent
+      const colorLerp = 1 - Math.exp(-7.5 * dt);
+      const targetRgb = EMOTION_COLORS[targetMode] || EMOTION_COLORS.HAPPY;
+      animState.r = lerp(animState.r, targetRgb[0], colorLerp);
+      animState.g = lerp(animState.g, targetRgb[1], colorLerp);
+      animState.b = lerp(animState.b, targetRgb[2], colorLerp);
+      const color = `rgb(${Math.round(animState.r)}, ${Math.round(animState.g)}, ${Math.round(animState.b)})`;
+
+      // Livello voce reale (morbido, zero bounce)
+      const rawVoice = getVoiceLevel();
+      const voiceLerp = 1 - Math.exp(-10 * dt);
+      smoothVoiceLevel = lerp(smoothVoiceLevel, rawVoice, voiceLerp);
+
+      // Coreografia sguardi
+      if (targetMode === "THINKING") {
+        gazeQueue.length = 0;
+        animState.targetGazeX = Math.sin(now / 650) * 48;
+        animState.targetGazeY = -10;
+      } else if (targetMode === "LISTENING") {
+        gazeQueue.length = 0;
+        animState.targetGazeX = 0;
+        animState.targetGazeY = 0;
+      } else if (isSpeaking) {
+        // Mentre parla guarda verso di te, con piccole occhiate laterali naturali
+        if (now > nextGazeStepAt) {
+          const glance = Math.random() < 0.35 ? (Math.random() < 0.5 ? -36 : 36) : 0;
+          animState.targetGazeX = glance;
+          animState.targetGazeY = glance === 0 ? 0 : -6;
+          nextGazeStepAt = now + 1100 + Math.random() * 1100;
+        }
+      } else if (now > nextGazeStepAt) {
+        if (!gazeQueue.length) {
+          scheduleIdleChoreography(targetMode);
+        }
+        const step = gazeQueue.shift();
+        if (step) {
+          animState.targetGazeX = step.x;
+          animState.targetGazeY = step.y;
+          nextGazeStepAt = now + step.hold;
+        }
+      }
+
+      const gazeLerp = 1 - Math.exp(-5.2 * dt); // Movimento fluido e naturale
+      animState.gazeX = lerp(animState.gazeX, animState.targetGazeX, gazeLerp);
+      animState.gazeY = lerp(animState.gazeY, animState.targetGazeY, gazeLerp);
+
+      // Battito di ciglia fluido (con doppio battito occasionale)
+      const canBlink = targetMode !== "CONFUSED" && targetMode !== "LISTENING" && targetMode !== "THINKING";
+      if (canBlink && blinkPhase === 0 && now > nextBlinkAt) {
+        blinkPhase = 1;
+        pendingDoubleBlink = Math.random() < 0.22;
+      }
+      if (blinkPhase === 1) {
+        animState.blink += dt * 11.5;
+        if (animState.blink >= 1) { animState.blink = 1; blinkPhase = 2; }
+      } else if (blinkPhase === 2) {
+        animState.blink -= dt * 9.5;
+        if (animState.blink <= 0) {
+          animState.blink = 0;
+          blinkPhase = 0;
+          if (pendingDoubleBlink) {
+            pendingDoubleBlink = false;
+            nextBlinkAt = now + 180;
+          } else {
+            nextBlinkAt = now + 2800 + Math.random() * 3800;
+          }
+        }
+      } else if (!canBlink) {
+        animState.blink = lerp(animState.blink, 0, 1 - Math.exp(-10 * dt));
+      }
+
+      // Dimensioni OLED proporzionate
+      const baseW = Math.min(185, Math.min(W * 0.34, H * 0.38));
+      const baseH = baseW * 0.66;
+      const gap = baseW * 0.16;
+      const offsetX = (baseW + gap) / 2;
+
+      // Respiro lentissimo e appena percepibile (zero effetto molla)
+      const breathY = Math.sin(now / 1900) * 2.5;
+      const centerX = W / 2 + animState.gazeX;
+      const centerY = H / 2 - 14 + animState.gazeY + breathY;
+
+      const lookNorm = Math.max(-1, Math.min(1, animState.gazeX / 75));
+      const blinkScaleY = 1 - smoothstep(animState.blink) * 0.92;
+      const voiceScale = 1 + smoothVoiceLevel * 0.045; // Micro-dilatazione morbida sulla voce reale
+
+      const ease = smoothstep(animState.transition);
+      if (ease < 1) {
+        renderEyePair(animState.prevMode, 1 - ease, centerX, centerY, offsetX, baseW, baseH, lookNorm, blinkScaleY, voiceScale, now, color, smoothVoiceLevel);
+      }
+      renderEyePair(animState.activeMode, ease, centerX, centerY, offsetX, baseW, baseH, lookNorm, blinkScaleY, voiceScale, now, color, smoothVoiceLevel);
+
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+
+    // --- STATUS & UI HELPERS ---
+    function setStatus(text, mode = "") {
+      statusText.textContent = text;
+      statusDot.className = mode;
+    }
+
+    function clearPreview() {
+      previewOverride = null;
+      emoChips.forEach((c) => c.classList.remove("active"));
+    }
+
+    function scheduleReturnToIdle() {
+      clearTimeout(resetEmotionTimer);
+      resetEmotionTimer = setTimeout(() => {
+        if (!isSpeaking && !isListening && !isThinking && !previewOverride) {
+          currentEmotion = idleEmotion;
+        }
+      }, 9000);
+    }
+
+    // --- AUDIO PLAYBACK ---
+    function stopAudio() {
+      audioEl.pause();
+      audioEl.currentTime = 0;
+      isSpeaking = false;
+      activeTimeline = [];
+    }
+
+    function playBase64Audio(base64Mp3, timeline, onEnd) {
+      stopAudio();
+      activeTimeline = Array.isArray(timeline) ? timeline : [];
+      if (activeTimeline.length) {
+        currentEmotion = activeTimeline[0].emotion;
+      }
+
+      if (!base64Mp3) {
+        scheduleReturnToIdle();
+        if (onEnd) onEnd();
+        return;
+      }
+
+      ensureAudioAnalyser();
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+
+      audioEl.src = "data:audio/mp3;base64," + base64Mp3;
+      isSpeaking = true;
+
+      audioEl.onended = () => {
+        isSpeaking = false;
+        activeTimeline = [];
+        scheduleReturnToIdle();
+        if (onEnd) onEnd();
+      };
+      audioEl.onerror = () => {
+        isSpeaking = false;
+        activeTimeline = [];
+        scheduleReturnToIdle();
+        if (onEnd) onEnd();
+      };
+
+      audioEl.play().catch((err) => {
+        console.warn("Riproduzione audio bloccata dal browser:", err);
+        isSpeaking = false;
+        activeTimeline = [];
+        if (onEnd) onEnd();
+      });
+    }
+
+    // --- CHIAMATE API VERSO FASTAPI ---
+   async function loadState() {
+      try {
+        const res = await fetch("/api/state");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        idleEmotion = data.idle_emotion || "HAPPY";
+        currentEmotion = idleEmotion;
+        setStatus(`${data.car_name} • ${data.mood_label} (${data.mood >= 0 ? "+" : ""}${data.mood.toFixed(2)})`);
+        if (!hasGreeted) {
+          subtitleEl.textContent = "Tocca gli occhi per svegliare Giallina";
+        }
+      } catch (e) {
+        setStatus("Server non raggiungibile", "error");
+      }
+    }
+
+    async function wakeAndGreet() {
+      if (isThinking) return;
+      hasGreeted = true;
+      clearPreview();
+      stopAudio();
+      isThinking = true;
+      setStatus("Giallina si sta svegliando...", "thinking");
+
+      try {
+        const res = await fetch("/api/greet", { method: "POST" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+
+        isThinking = false;
+        idleEmotion = data.idle_emotion;
+        currentEmotion = data.emotion;
+        setStatus(`Giallina • ${data.mood_label} (${data.mood >= 0 ? "+" : ""}${data.mood.toFixed(2)})`);
+        subtitleEl.textContent = data.reply;
+
+        playBase64Audio(data.audio_base64, data.timeline, () => {
+          if (handsfreeMode) {
+            setTimeout(() => startListening(), 450);
+          }
+        });
+      } catch (err) {
+        isThinking = false;
+        hasGreeted = false;
+        setStatus("Errore durante il saluto", "error");
+      }
+    }
+
+    async function sendMessage(text) {
+      const clean = text.trim();
+      if (!clean || isThinking) return;
+
+      clearPreview();
+      stopAudio();
+      isThinking = true;
+      setStatus("Giallina sta pensando...", "thinking");
+      subtitleEl.textContent = `Tu: "${clean}"`;
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: clean }),
+        });
+        if (!res.ok) throw new Error("Errore HTTP " + res.status);
+        const data = await res.json();
+
+        isThinking = false;
+        idleEmotion = data.idle_emotion;
+        currentEmotion = data.emotion;
+        setStatus(`Giallina • ${data.mood_label} (${data.mood >= 0 ? "+" : ""}${data.mood.toFixed(2)})`);
+        subtitleEl.textContent = data.reply;
+
+        playBase64Audio(data.audio_base64, data.timeline, () => {
+          if (handsfreeMode) {
+            setTimeout(() => startListening(), 450);
+          }
+        });
+      } catch (err) {
+        isThinking = false;
+        currentEmotion = "CONFUSED";
+        setStatus("Errore di connessione", "error");
+        subtitleEl.textContent = `Errore: ${err.message}`;
+      }
+    }
+
+    // --- RICONOSCIMENTO VOCALE (Web Speech API) ---
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.lang = "it-IT";
+      recognition.interimResults = true;
+      recognition.continuous = false;
+
+      recognition.onstart = () => {
+        clearPreview();
+        isListening = true;
+        micBtn.classList.add("listening");
+        setStatus("Ti ascolto...", "listening");
+      };
+
+      recognition.onresult = (event) => {
+        let transcript = "";
+        let isFinal = false;
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+          if (event.results[i].isFinal) isFinal = true;
+        }
+        subtitleEl.textContent = transcript;
+        if (isFinal && transcript.trim()) {
+          recognition.stop();
+          sendMessage(transcript);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        isListening = false;
+        micBtn.classList.remove("listening");
+        if (event.error !== "no-speech" && event.error !== "aborted") {
+          setStatus("Microfono: " + event.error, "error");
+        } else {
+          loadState();
+        }
+      };
+
+      recognition.onend = () => {
+        isListening = false;
+        micBtn.classList.remove("listening");
+      };
+    } else {
+      micBtn.style.display = "none";
+    }
+
+    function startListening() {
+      if (!recognition || isThinking) return;
+      clearPreview();
+      stopAudio();
+      if (isListening) {
+        recognition.stop();
+        return;
+      }
+      try {
+        recognition.start();
+      } catch (e) {}
+    }
+
+    // --- EVENTI UI ---
+    document.getElementById("eyes-container").addEventListener("click", () => {
+      if (!hasGreeted) {
+        wakeAndGreet();
+        return;
+      }
+      if (isSpeaking) {
+        stopAudio();
+        return;
+      }
+      startListening();
+    });
+
+    micBtn.addEventListener("click", startListening);
+
+    emoChips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const emo = chip.dataset.emo;
+        if (previewOverride === emo) {
+          clearPreview();
+        } else {
+          previewOverride = emo;
+          emoChips.forEach((c) => c.classList.toggle("active", c === chip));
+        }
+      });
+    });
+
+    inputBar.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = textInput.value;
+      textInput.value = "";
+      sendMessage(val);
+    });
+
+    btnHandsfree.addEventListener("click", () => {
+      handsfreeMode = !handsfreeMode;
+      btnHandsfree.textContent = handsfreeMode ? "Auto-ascolto: ON" : "Auto-ascolto: OFF";
+      btnHandsfree.classList.toggle("active", handsfreeMode);
+    });
+
+    btnDrive.addEventListener("click", () => {
+      const hidden = inputBar.classList.toggle("hidden");
+      previewBar.classList.toggle("hidden", hidden);
+      btnDrive.classList.toggle("active", hidden);
+      clearPreview();
+    });
+
+btnNewDay.addEventListener("click", async () => {
+      clearPreview();
+      stopAudio();
+      setStatus("Cambio giornata...", "thinking");
+      await fetch("/api/new-day", { method: "POST" });
+      hasGreeted = false;
+      await wakeAndGreet();
+    });
+
+    btnMemory.addEventListener("click", async () => {
+      setStatus("Salvataggio memoria...", "thinking");
+      const res = await fetch("/api/end-session", { method: "POST" });
+      const data = await res.json();
+      if (data.saved) {
+        subtitleEl.textContent = `Ricordi salvati! ${data.episode || data.facts_added.join(" • ")}`;
+      } else {
+        subtitleEl.textContent = "Nessuna novità rilevante da salvare in memoria.";
+      }
+      loadState();
+    });
+
+    btnFull.addEventListener("click", () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    loadState();
+  </script>
+</body>
+</html>
