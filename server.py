@@ -51,6 +51,55 @@ class ChatRequest(BaseModel):
     telemetry: str | None = None
 
 
+# Una sola conversazione alla volta: evita che due richieste simultanee mescolino la history.
+_agent_lock = asyncio.Lock()
+
+
+def _segment_weight(text: str) -> float:
+    """Peso di un segmento nella durata dell'audio: caratteri + piccole pause di punteggiatura."""
+    t = text.strip()
+    pauses = sum(t.count(c) for c in ".!?…") * 8 + sum(t.count(c) for c in ",;:") * 3
+    return float(max(1, len(t) + pauses))
+
+
+def _build_timeline(res) -> list[dict]:
+    """Quando (0.0-1.0 della durata audio) il frontend deve cambiare espressione degli occhi."""
+    if not res.segments:
+        return []
+    weights = [_segment_weight(s.text) for s in res.segments]
+    total = sum(weights) or 1.0
+    timeline, acc = [], 0.0
+    for seg, w in zip(res.segments, weights):
+        timeline.append({"emotion": seg.emotion, "at": round(acc / total, 3)})
+        acc += w
+    return timeline
+
+
+async def _speech_b64(res) -> str | None:
+    try:
+        audio_bytes = await synthesize_speech(res.reply, res.emotion)
+        return base64.b64encode(audio_bytes).decode("ascii")
+    except Exception as e:
+        print(f"[TTS WARNING] Sintesi vocale fallita: {e}")
+        return None
+
+
+async def _build_payload(res) -> dict:
+    assert state_manager is not None
+    s = state_manager.state
+    mood_label, idle_emotion = get_mood_info(s.mood)
+    return {
+        "reply": res.reply,
+        "emotion": res.emotion,
+        "segments": [{"emotion": seg.emotion, "text": seg.text.strip()} for seg in res.segments],
+        "timeline": _build_timeline(res),
+        "mood": s.mood,
+        "mood_label": mood_label,
+        "idle_emotion": idle_emotion,
+        "audio_base64": await _speech_b64(res),
+    }
+
+
 @app.get("/")
 async def index():
     return FileResponse(STATIC_DIR / "index.html")
@@ -74,36 +123,9 @@ async def get_state():
 @app.post("/api/greet")
 async def greet():
     assert agent is not None and state_manager is not None
-    res = await asyncio.to_thread(agent.greet)
-
-    total_chars = sum(max(1, len(s.text.strip())) for s in res.segments)
-    timeline = []
-    acc = 0
-    for seg in res.segments:
-        timeline.append({
-            "emotion": seg.emotion,
-            "at": round(acc / total_chars, 3),
-        })
-        acc += max(1, len(seg.text.strip()))
-
-    audio_b64: str | None = None
-    try:
-        audio_bytes = await synthesize_speech(res.reply, res.emotion)
-        audio_b64 = base64.b64encode(audio_bytes).decode("ascii")
-    except Exception as e:
-        print(f"[TTS WARNING] Sintesi vocale saluto fallita: {e}")
-
-    s = state_manager.state
-    mood_label, idle_emotion = get_mood_info(s.mood)
-    return {
-        "reply": res.reply,
-        "emotion": res.emotion,
-        "timeline": timeline,
-        "mood": s.mood,
-        "mood_label": mood_label,
-        "idle_emotion": idle_emotion,
-        "audio_base64": audio_b64,
-    }
+    async with _agent_lock:
+        res = await asyncio.to_thread(agent.greet)
+    return await _build_payload(res)
 
 
 @app.post("/api/chat")
@@ -113,45 +135,17 @@ async def chat(req: ChatRequest):
     if not text:
         raise HTTPException(status_code=400, detail="Messaggio vuoto")
 
-    res = await asyncio.to_thread(agent.chat, text, req.telemetry)
-
-    # Calcola la timeline dei cambi d'occhio (da 0.0 a 1.0 della durata audio)
-    total_chars = sum(max(1, len(s.text.strip())) for s in res.segments)
-    timeline = []
-    acc = 0
-    for seg in res.segments:
-        timeline.append({
-            "emotion": seg.emotion,
-            "at": round(acc / total_chars, 3),
-        })
-        acc += max(1, len(seg.text.strip()))
-
-    audio_b64: str | None = None
-    try:
-        audio_bytes = await synthesize_speech(res.reply, res.emotion)
-        audio_b64 = base64.b64encode(audio_bytes).decode("ascii")
-    except Exception as e:
-        print(f"[TTS WARNING] Sintesi vocale fallita: {e}")
-
-    new_mood = state_manager.state.mood
-    mood_label, idle_emotion = get_mood_info(new_mood)
-
-    return {
-        "reply": res.reply,
-        "emotion": res.emotion,
-        "timeline": timeline,
-        "mood": new_mood,
-        "mood_label": mood_label,
-        "idle_emotion": idle_emotion,
-        "audio_base64": audio_b64,
-    }
+    async with _agent_lock:
+        res = await asyncio.to_thread(agent.chat, text, req.telemetry)
+    return await _build_payload(res)
 
 
 @app.post("/api/new-day")
 async def new_day():
     assert state_manager is not None and agent is not None
-    await asyncio.to_thread(state_manager.force_new_day)
-    agent.history.clear()
+    async with _agent_lock:
+        await asyncio.to_thread(state_manager.force_new_day)
+        agent.history.clear()
     s = state_manager.state
     label, idle_emotion = get_mood_info(s.mood)
     return {
@@ -166,7 +160,8 @@ async def new_day():
 @app.post("/api/end-session")
 async def end_session():
     assert agent is not None
-    update = await asyncio.to_thread(agent.end_session)
+    async with _agent_lock:
+        update = await asyncio.to_thread(agent.end_session)
     if not update:
         return {"saved": False, "facts_added": [], "episode": ""}
     return {

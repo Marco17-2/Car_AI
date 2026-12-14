@@ -85,7 +85,8 @@ class GeminiBrain(BaseBrain):
                     config=config,
                 )
             )
-        except Exception:
+        except Exception as err:
+            print(f"[Giallina][ERRORE Gemini] {type(err).__name__}: {err}")
             return CarResponse(
                 mood_delta=0.0,
                 segments=[

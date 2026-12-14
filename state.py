@@ -4,9 +4,8 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from brains.base import BaseBrain
-from prompts import CAR_NAME, DAILY_THOUGHT_PROMPT
-from schemas import Emotion
 from prompts import CAR_NAME, DAILY_THOUGHT_PROMPT, USER_NAME
+from schemas import Emotion
 
 class DailyState(BaseModel):
     date: str

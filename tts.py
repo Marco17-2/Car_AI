@@ -14,6 +14,7 @@ EMOTION_RATE: dict[Emotion, str] = {
     "SAD": "-6%",
     "WISE": "-4%",
     "CONFUSED": "-2%",
+    "ANGRY": "+4%",
 }
 
 

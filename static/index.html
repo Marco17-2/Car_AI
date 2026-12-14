@@ -43,7 +43,7 @@
       align-items: center;
       gap: 8px;
       background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 214, 0, 0.25);
+      border: 1px solid rgba(120, 232, 255, 0.25);
       padding: 6px 12px;
       border-radius: 999px;
       font-size: 13px;
@@ -55,14 +55,14 @@
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: #ffd600;
-      box-shadow: 0 0 8px #ffd600;
+      background: #78e8ff;
+      box-shadow: 0 0 8px #78e8ff;
       transition: background 0.3s, box-shadow 0.3s;
     }
 
     #status-dot.listening { background: #4ade80; box-shadow: 0 0 12px #4ade80; }
     #status-dot.thinking { background: #e2e8f0; box-shadow: 0 0 12px #e2e8f0; }
-    #status-dot.sleeping { background: #a1a1aa; box-shadow: 0 0 6px #a1a1aa; }
+    #status-dot.sleeping { background: #689ec4; box-shadow: 0 0 6px #689ec4; }
     #status-dot.error { background: #ef4444; box-shadow: 0 0 12px #ef4444; }
 
     .controls {
@@ -86,9 +86,9 @@
 
     .btn:hover { background: rgba(255, 255, 255, 0.14); }
     .btn.active {
-      background: rgba(255, 214, 0, 0.2);
-      border-color: #ffd600;
-      color: #ffd600;
+      background: rgba(120, 232, 255, 0.18);
+      border-color: #78e8ff;
+      color: #78e8ff;
     }
 
     #eyes-container {
@@ -155,9 +155,9 @@
     }
 
     .emo-chip.active {
-      border-color: rgba(255, 255, 255, 0.6);
+      border-color: rgba(120, 232, 255, 0.75);
       color: #ffffff;
-      background: rgba(255, 255, 255, 0.16);
+      background: rgba(120, 232, 255, 0.18);
     }
 
     #input-bar {
@@ -220,12 +220,12 @@
         <button class="btn" id="btn-drive" title="Nascondi controlli e tastiera per la guida">Guida</button>
         <button class="btn" id="btn-newday">Nuovo giorno</button>
         <button class="btn" id="btn-memory">Salva memoria</button>
-        <button class="btn" id="btn-full">⛶</button>
+        <button class="btn" id="btn-full" title="Schermo intero">⛶</button>
       </div>
     </div>
 
     <div id="eyes-container" title="Tocca gli occhi per parlare con Giallina">
-      <canvas id="eyes"></canvas>
+      <canvas id="eyes" aria-label="Occhi di Giallina"></canvas>
     </div>
 
     <div id="bottom-area">
@@ -238,23 +238,23 @@
         <button class="emo-chip" data-emo="SAD">SAD</button>
         <button class="emo-chip" data-emo="WISE">WISE</button>
         <button class="emo-chip" data-emo="CONFUSED">CONFUSED</button>
+        <button class="emo-chip" data-emo="ANGRY">ARRABBIATA</button>
         <button class="emo-chip" data-emo="LISTENING">ASCOLTO</button>
         <button class="emo-chip" data-emo="THINKING">PENSA</button>
         <button class="emo-chip" data-emo="SLEEPING">DORME</button>
       </div>
 
       <form id="input-bar" autocomplete="off">
-        <button type="button" id="mic-btn">🎤</button>
+        <button type="button" id="mic-btn" title="Parla col microfono">🎤</button>
         <input id="text-input" type="text" placeholder="Parla con Giallina..." />
         <button type="submit" id="send-btn">Invia</button>
       </form>
     </div>
   </div>
 
+  <script src="/static/eyes.js"></script>
   <script>
     const canvas = document.getElementById("eyes");
-    const ctx = canvas.getContext("2d");
-
     const statusDot = document.getElementById("status-dot");
     const statusText = document.getElementById("status-text");
     const subtitleEl = document.getElementById("subtitle");
@@ -272,29 +272,18 @@
 
     // --- CONFIGURAZIONE PRESENZA IDLE ---
     const SLEEP_AFTER_MS = 10 * 60 * 1000; // 10 minuti (metti 15000 per testare subito)
-    const DROWSY_AFTER_MS = SLEEP_AFTER_MS * 0.9;
 
     // --- STATO APPLICAZIONE ---
     let currentMood = 0.0;
     let lastStatusLabel = "";
     let idleEmotion = "HAPPY";
-    let currentEmotion = "HAPPY";
     let previewOverride = null;
     let isListening = false;
     let isThinking = false;
     let isSpeaking = false;
-    let isDrowsy = false;
-    let isSleeping = false;
     let hasGreeted = false;
     let handsfreeMode = false;
-    let activeTimeline = [];
-    let resetEmotionTimer = null;
-
-    // Timer presenza autonoma
-    let lastInteractionAt = performance.now();
-    let microEmotion = null;
-    let microUntil = 0;
-    let nextMicroAt = performance.now() + 14000;
+    let fallbackSpeakTimer = null;
 
     // --- SINTETIZZATORE SFX STILE ROBOTTINO (Web Audio API isolato) ---
     class RobotSFX {
@@ -388,6 +377,11 @@
             this._tone({ type: "sine", startFreq: 520, endFreq: 460, duration: 0.07, delay: 0.13, gainScale: 0.7 });
             break;
 
+          case "ANGRY":
+            this._tone({ type: "sawtooth", startFreq: 240, endFreq: 165, duration: 0.11, delay: 0, gainScale: 0.5 });
+            this._tone({ type: "sawtooth", startFreq: 210, endFreq: 130, duration: 0.14, delay: 0.11, gainScale: 0.5 });
+            break;
+
           case "SLEEPING":
             this._tone({ type: "sine", startFreq: 390, endFreq: 210, duration: 0.28, delay: 0, gainScale: 0.55 });
             break;
@@ -401,528 +395,30 @@
     }
 
     const sfx = new RobotSFX();
-
-    // --- AUDIO + ANALIZZATORE REALE (Web Audio API per respiro sincronizzato alla voce) ---
     const audioEl = new Audio();
-    let audioCtx = null;
-    let analyser = null;
-    let freqData = null;
-    let smoothVoiceLevel = 0;
 
-    function ensureAudioAnalyser() {
-      if (analyser) return;
-      try {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) return;
-        audioCtx = new AudioContextClass();
-        const source = audioCtx.createMediaElementSource(audioEl);
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 128;
-        analyser.smoothingTimeConstant = 0.82;
-        source.connect(analyser);
-        analyser.connect(audioCtx.destination);
-        freqData = new Uint8Array(analyser.frequencyBinCount);
-      } catch (e) {
-        analyser = null;
-      }
-    }
-
-    function getVoiceLevel() {
-      if (!isSpeaking || !analyser || !freqData) return 0;
-      analyser.getByteFrequencyData(freqData);
-      let sum = 0;
-      const bins = Math.min(24, freqData.length);
-      for (let i = 0; i < bins; i++) sum += freqData[i];
-      return Math.min(1, (sum / (bins * 255)) * 2.1);
-    }
-
-    // --- COLORI RGB ---
-    const EMOTION_COLORS = {
-      HAPPY:     [255, 214, 0],    // Giallo Panda
-      EXCITED:   [255, 240, 51],   // Giallo elettrico
-      GOOFY:     [251, 146, 60],   // Arancione acceso
-      SAD:       [96, 165, 250],   // Azzurrino
-      WISE:      [0, 229, 255],    // Ciano OLED
-      CONFUSED:  [244, 114, 182],  // Rosa neon
-      LISTENING: [74, 222, 128],   // Verde neon
-      THINKING:  [226, 232, 240],  // Bianco ghiaccio
-      DROWSY:    [186, 162, 74],   // Giallo caldo assonnato
-      SLEEPING:  [115, 102, 62],   // Ambra tenue da riposo
-    };
-
-    // --- STATO ANIMAZIONE FLUIDA & SGUARDI AUTONOMI ---
-    const animState = {
-      r: 255, g: 214, b: 0,
-      gazeX: 0, gazeY: 0,
-      targetGazeX: 0, targetGazeY: 0,
-      blink: 0,
-      prevMode: "HAPPY",
-      activeMode: "HAPPY",
-      transition: 1, // 0 -> 1 crossfade morbido tra forme
-    };
-
-    let gazeQueue = [];
-    let nextGazeStepAt = performance.now() + 2400;
-
-    let nextBlinkAt = performance.now() + 2800;
-    let blinkPhase = 0; // 0 idle, 1 closing, 2 opening
-    let pendingDoubleBlink = false;
-
-    function resizeCanvas() {
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = window.innerWidth * dpr;
-      canvas.height = window.innerHeight * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    window.addEventListener("resize", resizeCanvas);
-    resizeCanvas();
-
-    function lerp(a, b, t) {
-      return a + (b - a) * t;
-    }
-
-    function smoothstep(t) {
-      const c = Math.max(0, Math.min(1, t));
-      return c * c * (3 - 2 * c);
-    }
-
-    function markActivity({ playWakeSfx = true } = {}) {
-      const wasAsleep = isSleeping || isDrowsy;
-      lastInteractionAt = performance.now();
-      isDrowsy = false;
-      isSleeping = false;
-      microEmotion = null;
-      if (wasAsleep) {
-        if (playWakeSfx) sfx.play("WAKE");
-        if (lastStatusLabel) setStatus(lastStatusLabel);
-      }
-    }
-
-    function pickMoodMicroExpression() {
-      let candidates;
-      if (currentMood < -0.4) {
-        candidates = ["SAD", "WISE", "CONFUSED"];
-      } else if (currentMood < 0.3) {
-        candidates = ["GOOFY", "CONFUSED", "HAPPY"];
-      } else if (currentMood < 0.7) {
-        candidates = ["GOOFY", "HAPPY", "EXCITED"];
-      } else {
-        candidates = ["EXCITED", "GOOFY", "HAPPY"];
-      }
-      const filtered = candidates.filter((e) => e !== idleEmotion);
-      const pool = filtered.length ? filtered : candidates;
-      return pool[Math.floor(Math.random() * pool.length)];
-    }
-
-    function updateIdleLifecycle(now) {
-      // Durante la conversazione attiva resetta il timer del sonno
-      if (isListening || isThinking || isSpeaking || previewOverride) {
-        lastInteractionAt = now;
-        isDrowsy = false;
-        isSleeping = false;
-        microEmotion = null;
-        return;
-      }
-
-      const idleMs = now - lastInteractionAt;
-
-      // 1. Transizione verso assonnata -> appisolata
-      if (idleMs >= SLEEP_AFTER_MS) {
-        if (!isSleeping) {
-          isSleeping = true;
-          isDrowsy = false;
-          microEmotion = null;
-          gazeQueue.length = 0;
+    // --- MOTORE OCCHI (CarEyes con fisica a molla, senza pupille, spirali su CONFUSED, ANGRY) ---
+    const eyes = CarEyes.create(canvas, {
+      background: "#000000",
+      idle: idleEmotion,
+      followPointer: true,
+      sleepAfterMs: SLEEP_AFTER_MS,
+      wakeOnInput: true,
+      useAudioAnalyser: true,
+      onEmotionChange(next, prev) {
+        if (isSpeaking) {
+          sfx.play(next);
+          return;
+        }
+        if (next === "SLEEPING" && !previewOverride) {
           sfx.play("SLEEPING");
           setStatus("Giallina sta sonnecchiando...", "sleeping");
+        } else if (prev === "SLEEPING" && !previewOverride && !isThinking && !isListening) {
+          sfx.play("WAKE");
+          if (lastStatusLabel) setStatus(lastStatusLabel);
         }
-        return;
-      }
-
-      if (idleMs >= DROWSY_AFTER_MS) {
-        isDrowsy = true;
-        microEmotion = null;
-        return;
-      }
-
-      // 2. Micro-espressioni spontanee coerenti con il mood del giorno
-      if (currentEmotion === idleEmotion) {
-        if (!microEmotion && now >= nextMicroAt) {
-          microEmotion = pickMoodMicroExpression();
-          microUntil = now + 1700 + Math.random() * 1100;
-          nextMicroAt = now + 12000 + Math.random() * 14000;
-        } else if (microEmotion && now >= microUntil) {
-          microEmotion = null;
-        }
-      } else {
-        microEmotion = null;
-      }
-    }
-
-    function scheduleIdleChoreography(mode) {
-      const roll = Math.random();
-      if (mode === "SAD" || mode === "DROWSY") {
-        if (roll < 0.5) {
-          gazeQueue.push({ x: -30, y: 24, hold: 2400 }, { x: 0, y: 18, hold: 3000 });
-        } else {
-          gazeQueue.push({ x: 30, y: 24, hold: 2400 }, { x: 0, y: 18, hold: 3000 });
-        }
-        return;
-      }
-
-      if (roll < 0.34) {
-        const dir = Math.random() < 0.5 ? 1 : -1;
-        gazeQueue.push(
-          { x: 72 * dir, y: -6, hold: 1150 },
-          { x: -72 * dir, y: -4, hold: 1250 },
-          { x: 0, y: 0, hold: 2800 + Math.random() * 1800 }
-        );
-      } else if (roll < 0.62) {
-        const dir = Math.random() < 0.5 ? 1 : -1;
-        gazeQueue.push(
-          { x: 64 * dir, y: (Math.random() - 0.5) * 18, hold: 1500 + Math.random() * 900 },
-          { x: 0, y: 0, hold: 2600 + Math.random() * 2000 }
-        );
-      } else if (roll < 0.80) {
-        const dir = Math.random() < 0.5 ? 1 : -1;
-        gazeQueue.push(
-          { x: 38 * dir, y: -26, hold: 1400 },
-          { x: 0, y: 0, hold: 2800 }
-        );
-      } else {
-        gazeQueue.push({ x: (Math.random() - 0.5) * 16, y: (Math.random() - 0.5) * 10, hold: 2400 });
-      }
-    }
-
-    function drawRoundedPoly(points, radii) {
-      const n = points.length;
-      ctx.beginPath();
-      for (let i = 0; i < n; i++) {
-        const prev = points[(i - 1 + n) % n];
-        const curr = points[i];
-        const next = points[(i + 1) % n];
-        if (i === 0) {
-          ctx.moveTo((prev[0] + curr[0]) / 2, (prev[1] + curr[1]) / 2);
-        }
-        ctx.arcTo(curr[0], curr[1], next[0], next[1], radii[i]);
-      }
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    function drawEyeShape(mode, isLeft, w, h, now, color, voiceGlow) {
-      ctx.fillStyle = color;
-      ctx.strokeStyle = color;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = (mode === "SLEEPING" ? 10 : 16) + voiceGlow * 20;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-
-      const hw = w / 2;
-      const hh = h / 2;
-
-      if (mode === "HAPPY") {
-        ctx.lineWidth = Math.max(10, w * 0.21);
-        const rx = hw * 0.78;
-        const ry = hh * 0.74;
-        ctx.beginPath();
-        ctx.moveTo(-rx, ry * 0.62);
-        ctx.bezierCurveTo(-rx, -ry * 1.12, rx, -ry * 1.12, rx, ry * 0.62);
-        ctx.stroke();
-        return;
-      }
-
-      if (mode === "SAD") {
-        ctx.rotate(isLeft ? -0.14 : 0.14);
-        ctx.lineWidth = Math.max(10, w * 0.20);
-        const rx = hw * 0.76;
-        const ry = hh * 0.70;
-        ctx.beginPath();
-        ctx.moveTo(-rx, -ry * 0.52);
-        ctx.bezierCurveTo(-rx, ry * 1.12, rx, ry * 1.12, rx, -ry * 0.52);
-        ctx.stroke();
-        return;
-      }
-
-      if (mode === "CONFUSED") {
-        const dir = isLeft ? 1 : -1;
-        ctx.rotate(now * 0.0026 * dir);
-        ctx.lineWidth = Math.max(7, w * 0.115);
-        const maxR = Math.min(hw, hh) * 1.04;
-        const turns = 2.65 * Math.PI * 2;
-        ctx.beginPath();
-        for (let a = 0; a <= turns; a += 0.14) {
-          const r = (a / turns) * maxR;
-          const x = r * Math.cos(a * dir);
-          const y = r * Math.sin(a * dir);
-          if (a === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-        return;
-      }
-
-      if (mode === "EXCITED") {
-        ctx.lineWidth = Math.max(11, w * 0.22);
-        const rx = hw * 0.80;
-        const ry = hh * 0.72;
-        ctx.beginPath();
-        ctx.moveTo(-rx, ry * 0.55);
-        ctx.quadraticCurveTo(0, -ry * 1.15, rx, ry * 0.55);
-        ctx.stroke();
-        return;
-      }
-
-      if (mode === "WISE") {
-        ctx.save();
-        if (!isLeft) ctx.scale(-1, 1);
-        const pts = [
-          [-hw, -hh * 0.92],
-          [hw,  -hh * 0.92],
-          [hw,   hh * 0.92],
-          [-hw,  hh * 0.52],
-        ];
-        const radii = [hh * 0.85, hh * 0.45, 7, 7];
-        drawRoundedPoly(pts, radii);
-        ctx.restore();
-        return;
-      }
-
-      if (mode === "GOOFY") {
-        if (isLeft) {
-          const bw = w * 1.02;
-          const bh = h * 1.10;
-          ctx.beginPath();
-          ctx.roundRect(-bw / 2, -bh / 2, bw, bh, Math.min(bw, bh) * 0.35);
-          ctx.fill();
-        } else {
-          ctx.rotate(0.12);
-          const bw = w * 0.94;
-          const bh = h * 0.42;
-          ctx.beginPath();
-          ctx.roundRect(-bw / 2, -bh / 2, bw, bh, bh * 0.48);
-          ctx.fill();
-        }
-        return;
-      }
-
-      if (mode === "LISTENING") {
-        const breath = 1 + Math.sin(now / 650) * 0.028;
-        const bw = w * breath;
-        const bh = h * 1.12 * breath;
-        ctx.beginPath();
-        ctx.roundRect(-bw / 2, -bh / 2, bw, bh, Math.min(bw, bh) * 0.36);
-        ctx.fill();
-        return;
-      }
-
-      if (mode === "THINKING") {
-        const bw = w * 0.95;
-        const bh = h * 0.24;
-        ctx.beginPath();
-        ctx.roundRect(-bw / 2, -bh / 2, bw, bh, bh / 2);
-        ctx.fill();
-        return;
-      }
-
-      if (mode === "DROWSY") {
-        // Palpebre pesanti semi-abbassate
-        ctx.rotate(isLeft ? -0.08 : 0.08);
-        const bw = w * 0.96;
-        const bh = h * 0.34;
-        ctx.beginPath();
-        ctx.roundRect(-bw / 2, -bh / 2 + h * 0.14, bw, bh, bh * 0.48);
-        ctx.fill();
-        return;
-      }
-
-      if (mode === "SLEEPING") {
-        // Occhi chiusi rilassati (archi morbidi verso il basso)
-        ctx.lineWidth = Math.max(8, w * 0.15);
-        const rx = hw * 0.78;
-        const ry = hh * 0.34;
-        ctx.beginPath();
-        ctx.moveTo(-rx, 0);
-        ctx.quadraticCurveTo(0, ry * 1.35, rx, 0);
-        ctx.stroke();
-        return;
-      }
-    }
-
-    function getTargetMode() {
-      if (previewOverride) return previewOverride;
-      if (isListening) return "LISTENING";
-      if (isThinking) return "THINKING";
-      if (isSleeping) return "SLEEPING";
-      if (isDrowsy) return "DROWSY";
-      if (isSpeaking) return currentEmotion;
-      if (microEmotion) return microEmotion;
-      return currentEmotion;
-    }
-
-    function updateTimelineEmotion() {
-      if (!isSpeaking || !activeTimeline.length || !audioEl.duration || isNaN(audioEl.duration)) return;
-      const progress = audioEl.currentTime / audioEl.duration;
-      let chosen = activeTimeline[0].emotion;
-      for (const cue of activeTimeline) {
-        if (progress >= cue.at) chosen = cue.emotion;
-      }
-      if (chosen !== currentEmotion) {
-        currentEmotion = chosen;
-        sfx.play(chosen);
-      }
-    }
-
-    function renderEyePair(mode, alpha, centerX, centerY, offsetX, baseW, baseH, lookNorm, blinkScaleY, voiceScale, now, color, voiceGlow) {
-      if (alpha <= 0.01) return;
-
-      const leftScaleX = 1 + lookNorm * 0.055;
-      const rightScaleX = 1 - lookNorm * 0.055;
-      const leftScaleY = (1 + lookNorm * 0.025) * blinkScaleY * voiceScale;
-      const rightScaleY = (1 - lookNorm * 0.025) * blinkScaleY * voiceScale;
-
-      ctx.save();
-      ctx.globalAlpha = alpha;
-
-      ctx.save();
-      ctx.translate(centerX - offsetX, centerY);
-      ctx.scale(leftScaleX, leftScaleY);
-      drawEyeShape(mode, true, baseW, baseH, now, color, voiceGlow);
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(centerX + offsetX, centerY);
-      ctx.scale(rightScaleX, rightScaleY);
-      drawEyeShape(mode, false, baseW, baseH, now, color, voiceGlow);
-      ctx.restore();
-
-      ctx.restore();
-    }
-
-    let lastFrameTime = performance.now();
-
-    function animate(now) {
-      const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
-      lastFrameTime = now;
-
-      const W = window.innerWidth;
-      const H = window.innerHeight;
-      ctx.clearRect(0, 0, W, H);
-
-      updateIdleLifecycle(now);
-      updateTimelineEmotion();
-      const targetMode = getTargetMode();
-
-      if (targetMode !== animState.activeMode) {
-        animState.prevMode = animState.activeMode;
-        animState.activeMode = targetMode;
-        animState.transition = 0;
-      }
-      if (animState.transition < 1) {
-        animState.transition = Math.min(1, animState.transition + dt * 3.8);
-      }
-
-      const colorLerp = 1 - Math.exp(-7.5 * dt);
-      const targetRgb = EMOTION_COLORS[targetMode] || EMOTION_COLORS.HAPPY;
-      animState.r = lerp(animState.r, targetRgb[0], colorLerp);
-      animState.g = lerp(animState.g, targetRgb[1], colorLerp);
-      animState.b = lerp(animState.b, targetRgb[2], colorLerp);
-      const color = `rgb(${Math.round(animState.r)}, ${Math.round(animState.g)}, ${Math.round(animState.b)})`;
-
-      const rawVoice = getVoiceLevel();
-      const voiceLerp = 1 - Math.exp(-10 * dt);
-      smoothVoiceLevel = lerp(smoothVoiceLevel, rawVoice, voiceLerp);
-
-      if (targetMode === "THINKING") {
-        gazeQueue.length = 0;
-        animState.targetGazeX = Math.sin(now / 650) * 48;
-        animState.targetGazeY = -10;
-      } else if (targetMode === "LISTENING") {
-        gazeQueue.length = 0;
-        animState.targetGazeX = 0;
-        animState.targetGazeY = 0;
-      } else if (targetMode === "SLEEPING") {
-        gazeQueue.length = 0;
-        animState.targetGazeX = 0;
-        animState.targetGazeY = 18;
-      } else if (isSpeaking) {
-        if (now > nextGazeStepAt) {
-          const glance = Math.random() < 0.35 ? (Math.random() < 0.5 ? -36 : 36) : 0;
-          animState.targetGazeX = glance;
-          animState.targetGazeY = glance === 0 ? 0 : -6;
-          nextGazeStepAt = now + 1100 + Math.random() * 1100;
-        }
-      } else if (now > nextGazeStepAt) {
-        if (!gazeQueue.length) {
-          scheduleIdleChoreography(targetMode);
-        }
-        const step = gazeQueue.shift();
-        if (step) {
-          animState.targetGazeX = step.x;
-          animState.targetGazeY = step.y;
-          nextGazeStepAt = now + step.hold;
-        }
-      }
-
-      const gazeLerp = 1 - Math.exp(-5.2 * dt);
-      animState.gazeX = lerp(animState.gazeX, animState.targetGazeX, gazeLerp);
-      animState.gazeY = lerp(animState.gazeY, animState.targetGazeY, gazeLerp);
-
-      const canBlink =
-        targetMode !== "CONFUSED" &&
-        targetMode !== "LISTENING" &&
-        targetMode !== "THINKING" &&
-        targetMode !== "SLEEPING";
-
-      if (canBlink && blinkPhase === 0 && now > nextBlinkAt) {
-        blinkPhase = 1;
-        pendingDoubleBlink = targetMode !== "DROWSY" && Math.random() < 0.22;
-      }
-      if (blinkPhase === 1) {
-        animState.blink += dt * (targetMode === "DROWSY" ? 6.5 : 11.5);
-        if (animState.blink >= 1) { animState.blink = 1; blinkPhase = 2; }
-      } else if (blinkPhase === 2) {
-        animState.blink -= dt * (targetMode === "DROWSY" ? 5.0 : 9.5);
-        if (animState.blink <= 0) {
-          animState.blink = 0;
-          blinkPhase = 0;
-          if (pendingDoubleBlink) {
-            pendingDoubleBlink = false;
-            nextBlinkAt = now + 180;
-          } else {
-            const pace = targetMode === "DROWSY" ? 1.5 : 1.0;
-            nextBlinkAt = now + (2800 + Math.random() * 3800) * pace;
-          }
-        }
-      } else if (!canBlink) {
-        animState.blink = lerp(animState.blink, 0, 1 - Math.exp(-10 * dt));
-      }
-
-      const baseW = Math.min(185, Math.min(W * 0.34, H * 0.38));
-      const baseH = baseW * 0.66;
-      const gap = baseW * 0.16;
-      const offsetX = (baseW + gap) / 2;
-
-      const isSleepVisual = targetMode === "SLEEPING";
-      const breathY = Math.sin(now / (isSleepVisual ? 2600 : 1900)) * (isSleepVisual ? 4.5 : 2.5);
-      const sleepAlpha = isSleepVisual ? 0.55 + 0.2 * Math.sin(now / 2600) : 1.0;
-
-      const centerX = W / 2 + animState.gazeX;
-      const centerY = H / 2 - 14 + animState.gazeY + breathY;
-
-      const lookNorm = Math.max(-1, Math.min(1, animState.gazeX / 75));
-      const blinkScaleY = 1 - smoothstep(animState.blink) * 0.92;
-      const voiceScale = 1 + smoothVoiceLevel * 0.045;
-
-      const ease = smoothstep(animState.transition);
-      if (ease < 1) {
-        renderEyePair(animState.prevMode, (1 - ease) * sleepAlpha, centerX, centerY, offsetX, baseW, baseH, lookNorm, blinkScaleY, voiceScale, now, color, smoothVoiceLevel);
-      }
-      renderEyePair(animState.activeMode, ease * sleepAlpha, centerX, centerY, offsetX, baseW, baseH, lookNorm, blinkScaleY, voiceScale, now, color, smoothVoiceLevel);
-
-      requestAnimationFrame(animate);
-    }
-    requestAnimationFrame(animate);
+      },
+    });
 
     // --- STATUS & UI HELPERS ---
     function setStatus(text, mode = "") {
@@ -933,66 +429,64 @@
     function clearPreview() {
       previewOverride = null;
       emoChips.forEach((c) => c.classList.remove("active"));
+      eyes.setEmotion(null);
     }
 
-    function scheduleReturnToIdle() {
-      clearTimeout(resetEmotionTimer);
-      resetEmotionTimer = setTimeout(() => {
-        if (!isSpeaking && !isListening && !isThinking && !previewOverride) {
-          currentEmotion = idleEmotion;
-        }
-      }, 9000);
-    }
-
-    // --- AUDIO PLAYBACK ---
+    // --- AUDIO PLAYBACK + SINCRONIZZAZIONE OCCHI ---
     function stopAudio() {
+      clearTimeout(fallbackSpeakTimer);
+      fallbackSpeakTimer = null;
+      audioEl.onended = null;
+      audioEl.onerror = null;
       audioEl.pause();
-      audioEl.currentTime = 0;
+      try { audioEl.currentTime = 0; } catch (e) {}
       isSpeaking = false;
-      activeTimeline = [];
+      eyes.stopSpeaking();
     }
 
-    function playBase64Audio(base64Mp3, timeline, onEnd) {
+    function runFallbackSpeech(cues, replyText, onEnd) {
+      const estMs = Math.max(1800, Math.min(12000, (replyText || "").length * 65));
+      isSpeaking = true;
+      eyes.speakFor(estMs, cues);
+      fallbackSpeakTimer = setTimeout(() => {
+        isSpeaking = false;
+        if (onEnd) onEnd();
+      }, estMs);
+    }
+
+    function playBase64Audio(base64Mp3, timeline, fallbackEmotion, replyText, onEnd) {
       stopAudio();
-      activeTimeline = Array.isArray(timeline) ? timeline : [];
-      const firstEmotion = activeTimeline.length ? activeTimeline[0].emotion : currentEmotion;
-      currentEmotion = firstEmotion;
-      sfx.play(firstEmotion);
+      const cues = Array.isArray(timeline) && timeline.length
+        ? timeline
+        : [{ emotion: fallbackEmotion || idleEmotion, at: 0 }];
 
       if (!base64Mp3) {
-        scheduleReturnToIdle();
-        if (onEnd) onEnd();
+        runFallbackSpeech(cues, replyText, onEnd);
         return;
-      }
-
-      ensureAudioAnalyser();
-      if (audioCtx && audioCtx.state === "suspended") {
-        audioCtx.resume().catch(() => {});
       }
 
       audioEl.src = "data:audio/mp3;base64," + base64Mp3;
       isSpeaking = true;
 
-      audioEl.onended = () => {
+      const finish = () => {
+        if (!isSpeaking) return;
         isSpeaking = false;
-        activeTimeline = [];
-        lastInteractionAt = performance.now();
-        scheduleReturnToIdle();
-        if (onEnd) onEnd();
-      };
-      audioEl.onerror = () => {
-        isSpeaking = false;
-        activeTimeline = [];
-        lastInteractionAt = performance.now();
-        scheduleReturnToIdle();
+        audioEl.onended = null;
+        audioEl.onerror = null;
+        eyes.stopSpeaking();
         if (onEnd) onEnd();
       };
 
+      audioEl.onended = finish;
+      audioEl.onerror = finish;
+
+      eyes.speak(audioEl, cues);
       audioEl.play().catch((err) => {
         console.warn("Riproduzione audio bloccata dal browser:", err);
-        isSpeaking = false;
-        activeTimeline = [];
-        if (onEnd) onEnd();
+        audioEl.onended = null;
+        audioEl.onerror = null;
+        eyes.stopSpeaking();
+        runFallbackSpeech(cues, replyText, onEnd);
       });
     }
 
@@ -1004,7 +498,7 @@
         const data = await res.json();
         currentMood = typeof data.mood === "number" ? data.mood : 0.0;
         idleEmotion = data.idle_emotion || "HAPPY";
-        currentEmotion = idleEmotion;
+        eyes.setIdle(idleEmotion);
         lastStatusLabel = `${data.car_name} • ${data.mood_label} (${currentMood >= 0 ? "+" : ""}${currentMood.toFixed(2)})`;
         setStatus(lastStatusLabel);
         if (!hasGreeted) {
@@ -1018,11 +512,12 @@
     async function wakeAndGreet() {
       if (isThinking) return;
       sfx.unlock();
-      markActivity({ playWakeSfx: false });
+      eyes.wake();
       hasGreeted = true;
       clearPreview();
       stopAudio();
       isThinking = true;
+      eyes.thinking(true);
       sfx.play("WAKE");
       setStatus("Giallina si sta svegliando...", "thinking");
 
@@ -1033,13 +528,15 @@
 
         isThinking = false;
         currentMood = typeof data.mood === "number" ? data.mood : currentMood;
-        idleEmotion = data.idle_emotion;
-        currentEmotion = data.emotion;
+        idleEmotion = data.idle_emotion || idleEmotion;
+        eyes.setIdle(idleEmotion);
+        eyes.thinking(false);
+
         lastStatusLabel = `Giallina • ${data.mood_label} (${currentMood >= 0 ? "+" : ""}${currentMood.toFixed(2)})`;
         setStatus(lastStatusLabel);
         subtitleEl.textContent = data.reply;
 
-        playBase64Audio(data.audio_base64, data.timeline, () => {
+        playBase64Audio(data.audio_base64, data.timeline, data.emotion, data.reply, () => {
           if (handsfreeMode) {
             setTimeout(() => startListening(), 450);
           }
@@ -1047,6 +544,8 @@
       } catch (err) {
         isThinking = false;
         hasGreeted = false;
+        eyes.thinking(false);
+        eyes.setEmotion("CONFUSED", 4000);
         setStatus("Errore durante il saluto", "error");
       }
     }
@@ -1056,10 +555,11 @@
       if (!clean || isThinking) return;
 
       sfx.unlock();
-      markActivity({ playWakeSfx: false });
+      eyes.wake();
       clearPreview();
       stopAudio();
       isThinking = true;
+      eyes.thinking(true);
       sfx.play("THINKING");
       setStatus("Giallina sta pensando...", "thinking");
       subtitleEl.textContent = `Tu: "${clean}"`;
@@ -1075,20 +575,23 @@
 
         isThinking = false;
         currentMood = typeof data.mood === "number" ? data.mood : currentMood;
-        idleEmotion = data.idle_emotion;
-        currentEmotion = data.emotion;
+        idleEmotion = data.idle_emotion || idleEmotion;
+        eyes.setIdle(idleEmotion);
+        eyes.thinking(false);
+
         lastStatusLabel = `Giallina • ${data.mood_label} (${currentMood >= 0 ? "+" : ""}${currentMood.toFixed(2)})`;
         setStatus(lastStatusLabel);
         subtitleEl.textContent = data.reply;
 
-        playBase64Audio(data.audio_base64, data.timeline, () => {
+        playBase64Audio(data.audio_base64, data.timeline, data.emotion, data.reply, () => {
           if (handsfreeMode) {
             setTimeout(() => startListening(), 450);
           }
         });
       } catch (err) {
         isThinking = false;
-        currentEmotion = "CONFUSED";
+        eyes.thinking(false);
+        eyes.setEmotion("CONFUSED", 4500);
         sfx.play("CONFUSED");
         setStatus("Errore di connessione", "error");
         subtitleEl.textContent = `Errore: ${err.message}`;
@@ -1106,9 +609,10 @@
       recognition.continuous = false;
 
       recognition.onstart = () => {
-        markActivity({ playWakeSfx: false });
+        eyes.wake();
         clearPreview();
         isListening = true;
+        eyes.listening(true);
         micBtn.classList.add("listening");
         sfx.play("LISTENING");
         setStatus("Ti ascolto...", "listening");
@@ -1130,6 +634,7 @@
 
       recognition.onerror = (event) => {
         isListening = false;
+        eyes.listening(false);
         micBtn.classList.remove("listening");
         if (event.error !== "no-speech" && event.error !== "aborted") {
           setStatus("Microfono: " + event.error, "error");
@@ -1140,6 +645,7 @@
 
       recognition.onend = () => {
         isListening = false;
+        eyes.listening(false);
         micBtn.classList.remove("listening");
       };
     } else {
@@ -1149,7 +655,7 @@
     function startListening() {
       if (!recognition || isThinking) return;
       sfx.unlock();
-      markActivity({ playWakeSfx: true });
+      eyes.wake();
       clearPreview();
       stopAudio();
       if (isListening) {
@@ -1169,7 +675,7 @@
         return;
       }
       if (isSpeaking) {
-        markActivity({ playWakeSfx: false });
+        eyes.wake();
         stopAudio();
         return;
       }
@@ -1181,12 +687,13 @@
     emoChips.forEach((chip) => {
       chip.addEventListener("click", () => {
         sfx.unlock();
-        markActivity({ playWakeSfx: false });
         const emo = chip.dataset.emo;
         if (previewOverride === emo) {
           clearPreview();
         } else {
+          stopAudio();
           previewOverride = emo;
+          eyes.setEmotion(emo);
           sfx.play(emo);
           emoChips.forEach((c) => c.classList.toggle("active", c === chip));
         }
@@ -1224,7 +731,7 @@
 
     btnNewDay.addEventListener("click", async () => {
       sfx.unlock();
-      markActivity({ playWakeSfx: false });
+      eyes.wake();
       clearPreview();
       stopAudio();
       setStatus("Cambio giornata...", "thinking");
@@ -1235,7 +742,7 @@
 
     btnMemory.addEventListener("click", async () => {
       sfx.unlock();
-      markActivity({ playWakeSfx: false });
+      eyes.wake();
       setStatus("Salvataggio memoria...", "thinking");
       const res = await fetch("/api/end-session", { method: "POST" });
       const data = await res.json();

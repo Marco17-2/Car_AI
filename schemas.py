@@ -1,7 +1,9 @@
 from typing import Literal
 from pydantic import BaseModel, Field
 
-Emotion = Literal["HAPPY", "EXCITED", "GOOFY", "SAD", "WISE", "CONFUSED"]
+# Emozioni che l'LLM può scegliere. Gli stati THINKING / LISTENING / SLEEPING sono solo di sistema
+# (li gestisce il frontend) e non vanno nello schema per non confondere il modello.
+Emotion = Literal["HAPPY", "EXCITED", "GOOFY", "SAD", "WISE", "CONFUSED", "ANGRY"]
 
 
 class Message(BaseModel):
@@ -15,7 +17,8 @@ class ReplySegment(BaseModel):
             "Espressione degli occhi per QUESTA specifica frase/battuta, scelta in base al senso "
             "di ciò che stai dicendo in questo istante (anche diversa dal tuo umore di fondo): "
             "HAPPY (allegra/affettuosa), EXCITED (carica/orgogliosa), GOOFY (ironica/furba/presa in giro), "
-            "SAD (malinconica/offesa/dispiaciuta), WISE (seria/empatica/concentrata), CONFUSED (perplessa/incredula)."
+            "SAD (malinconica/dispiaciuta), WISE (seria/empatica/concentrata), CONFUSED (perplessa/incredula), "
+            "ANGRY (offesa sul serio o indignata: arrabbiatura teatrale e breve, da usare di rado)."
         )
     )
     text: str = Field(
