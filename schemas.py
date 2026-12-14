@@ -25,13 +25,9 @@ class ReplySegment(BaseModel):
 
 class CarResponse(BaseModel):
     mood_delta: float = Field(
-        ge=-0.20,
-        le=0.20,
-        description=(
-            "Variazione dell'umore interno: usa 0.0 per chiacchiere normali; "
-            "usa valori positivi solo se c'è vero entusiasmo/sollievo, "
-            "negativi se l'utente è giù/triste o la situazione è pesante."
-        ),
+        ge=-0.8,
+        le=0.8,
+        description="Variazione dell'umore interno dopo questo scambio (-0.8 crollo netto, 0.0 neutro, +0.8 impennata netta)."
     )
     segments: list[ReplySegment] = Field(
         min_length=1,
